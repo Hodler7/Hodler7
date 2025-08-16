@@ -53,10 +53,41 @@ class LoginRequest(BaseModel):
     password: str
     reception_point: str
 
-class MetalRemaining(BaseModel):
-    name: str
+class MetalEntry(BaseModel):
+    """Запись о приеме металла"""
+    datetime: str = ""
+    metal_type: str = ""  # Тип металла
+    auto_number: str = ""  # Номер авто
+    weight_with_auto: float = 0.0  # Вес авто с металлом
+    weight_without_auto: float = 0.0  # Вес авто без металла
+    dirt_weight: float = 0.0  # Вес грязи
+    clean_weight: float = 0.0  # Чистый вес металла (автоматически рассчитывается)
+    contamination: float = 0.0  # Засор %
+    price_per_kg: float = 0.0  # Цена за кг
+    total_sum: float = 0.0  # Сумма (автоматически рассчитывается)
+    notes: str = ""
+
+class ShippingEntry(BaseModel):
+    """Запись о вывозе металла"""
+    datetime: str = ""
+    metal_type: str = ""
+    weight_kg: float = 0.0
+    price_per_kg: float = 0.0
+    total_sum: float = 0.0
+    notes: str = ""
+
+class ExpenseEntry(BaseModel):
+    """Запись о расходах"""
+    description: str = ""
+    amount: float = 0.0
+    notes: str = ""
+
+class MetalBalance(BaseModel):
+    """Остаток металла"""
+    metal_type: str
     weight_kg: float = 0.0
     cost_rub: float = 0.0
+    avg_price: float = 0.0
 
 class DailyRecord(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -66,30 +97,25 @@ class DailyRecord(BaseModel):
     updated_at: datetime = Field(default_factory=datetime.now)
     
     # Остатки на начало дня
-    money_start: float = 0.0
-    metal_start: List[MetalRemaining] = []
+    money_start_cash: float = 0.0  # Остаток наличных
+    money_start_bank: float = 0.0  # Остаток безнал
+    metal_start: List[MetalBalance] = []
     
-    # Поступления за день (данные с листа "Приём лома")
-    metal_received: List[Dict[str, Any]] = []
+    # Операции за день
+    reception_entries: List[MetalEntry] = []  # Приём лома
+    shipping_entries: List[ShippingEntry] = []  # Вывоз
+    expense_entries: List[ExpenseEntry] = []  # Расходы
+    income_entries: List[Dict[str, Any]] = []  # Поступления ДС
     
-    # Расходы ДС
-    expenses: List[Dict[str, Any]] = []
-    
-    # Вывоз металла
-    metal_shipped: List[Dict[str, Any]] = []
-    
-    # Остатки на конец дня (рассчитываются автоматически)
-    money_end: float = 0.0
-    metal_end: List[MetalRemaining] = []
+    # Рассчитываемые поля (как в Excel)
+    money_end_cash: float = 0.0  # Остаток наличных на конец дня
+    money_end_bank: float = 0.0  # Остаток безнал на конец дня
+    metal_end: List[MetalBalance] = []  # Остатки металла на конец дня
     
     # Статус записи
-    is_locked: bool = False  # заблокировано для редактирования
+    is_locked: bool = False
 
-class ReceptionPointConfig(BaseModel):
-    name: str
-    users: List[Dict[str, str]]  # username, password для обычных пользователей
-
-# Функции аутентификации
+# Функции аутентификации (не изменились)
 def verify_password(plain_password, hashed_password):
     return pwd_context.verify(plain_password, hashed_password)
 
@@ -110,7 +136,7 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
         if user_id is None:
             raise HTTPException(status_code=401, detail="Invalid token")
         
-        user = await db.users.find_one({"id": user_id}, {"_id": 0})  # Исключаем _id
+        user = await db.users.find_one({"id": user_id}, {"_id": 0})
         if user is None:
             raise HTTPException(status_code=401, detail="User not found")
         return user
@@ -119,7 +145,6 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
 
 # Инициализация базы данных
 async def init_db():
-    # Создание пользователей по умолчанию
     existing_admin = await db.users.find_one({"username": "admin"})
     if not existing_admin:
         users_data = [
@@ -139,7 +164,6 @@ async def init_db():
             }
         ]
         
-        # Создание пользователей для каждого пункта приема
         for point in RECEPTION_POINTS:
             users_data.append({
                 "id": str(uuid.uuid4()),
@@ -155,6 +179,131 @@ async def init_db():
 async def startup_event():
     await init_db()
 
+# ФОРМУЛЫ ИЗ EXCEL (перенесены в Python)
+def calculate_metal_entry_totals(entry: MetalEntry) -> MetalEntry:
+    """Расчет итоговых значений для записи приема металла (как в Excel)"""
+    # Чистый вес = Вес с авто - Вес без авто - Грязь
+    entry.clean_weight = max(0, entry.weight_with_auto - entry.weight_without_auto - entry.dirt_weight)
+    
+    # Учет засора
+    if entry.contamination > 0:
+        entry.clean_weight = entry.clean_weight * (1 - entry.contamination / 100)
+    
+    # Общая сумма = Чистый вес * Цена за кг
+    entry.total_sum = entry.clean_weight * entry.price_per_kg
+    
+    return entry
+
+def calculate_shipping_entry_totals(entry: ShippingEntry) -> ShippingEntry:
+    """Расчет итоговых значений для записи вывоза"""
+    entry.total_sum = entry.weight_kg * entry.price_per_kg
+    return entry
+
+def calculate_daily_totals(record: DailyRecord) -> DailyRecord:
+    """Основные расчеты по дню (формулы из Excel)"""
+    
+    # 1. Группировка приема металла по типам
+    reception_by_metal = {}
+    for entry in record.reception_entries:
+        metal_type = entry.metal_type
+        if metal_type not in reception_by_metal:
+            reception_by_metal[metal_type] = {"weight": 0.0, "sum": 0.0}
+        reception_by_metal[metal_type]["weight"] += entry.clean_weight
+        reception_by_metal[metal_type]["sum"] += entry.total_sum
+    
+    # 2. Группировка вывоза по типам
+    shipping_by_metal = {}
+    for entry in record.shipping_entries:
+        metal_type = entry.metal_type
+        if metal_type not in shipping_by_metal:
+            shipping_by_metal[metal_type] = {"weight": 0.0, "sum": 0.0}
+        shipping_by_metal[metal_type]["weight"] += entry.weight_kg
+        shipping_by_metal[metal_type]["sum"] += entry.total_sum
+    
+    # 3. Расчет остатков металла на конец дня (формула из Excel)
+    record.metal_end = []
+    
+    # Получаем все уникальные типы металла
+    all_metal_types = set()
+    for metal in record.metal_start:
+        all_metal_types.add(metal.metal_type)
+    for metal_type in reception_by_metal.keys():
+        all_metal_types.add(metal_type)
+    for metal_type in shipping_by_metal.keys():
+        all_metal_types.add(metal_type)
+    
+    for metal_type in all_metal_types:
+        # Остаток на начало дня
+        start_weight = 0.0
+        start_cost = 0.0
+        for metal in record.metal_start:
+            if metal.metal_type == metal_type:
+                start_weight = metal.weight_kg
+                start_cost = metal.cost_rub
+                break
+        
+        # Поступления за день
+        received_weight = reception_by_metal.get(metal_type, {}).get("weight", 0.0)
+        received_sum = reception_by_metal.get(metal_type, {}).get("sum", 0.0)
+        
+        # Вывоз за день
+        shipped_weight = shipping_by_metal.get(metal_type, {}).get("weight", 0.0)
+        shipped_sum = shipping_by_metal.get(metal_type, {}).get("sum", 0.0)
+        
+        # Остаток на конец дня = Начало + Поступления - Вывоз
+        end_weight = start_weight + received_weight - shipped_weight
+        end_cost = start_cost + received_sum - shipped_sum
+        
+        # Добавляем премию Fe (как в Excel формуле U41)
+        if metal_type.lower() in ['fe', 'железо', 'чугун']:
+            fe_premium = received_sum * 0.1  # 10% премия
+            end_cost += fe_premium
+        
+        # Средняя цена
+        avg_price = (end_cost / end_weight) if end_weight > 0 else 0.0
+        
+        if end_weight > 0 or end_cost > 0:  # Добавляем только если есть остаток
+            record.metal_end.append(MetalBalance(
+                metal_type=metal_type,
+                weight_kg=end_weight,
+                cost_rub=end_cost,
+                avg_price=avg_price
+            ))
+    
+    # 4. Расчет денежных остатков (формулы из Excel G15, G16, L16)
+    
+    # Поступления денег за день
+    total_reception_sum = sum(entry.total_sum for entry in record.reception_entries)
+    total_income = sum(item.get("amount", 0) for item in record.income_entries)
+    
+    # Расходы за день
+    total_expenses = sum(entry.amount for entry in record.expense_entries)
+    total_shipping_cost = sum(entry.total_sum for entry in record.shipping_entries)
+    
+    # Остаток наличных на конец дня
+    record.money_end_cash = (
+        record.money_start_cash + 
+        total_reception_sum + 
+        total_income - 
+        total_expenses - 
+        total_shipping_cost
+    )
+    
+    # Остаток безнал (пока простая логика)
+    record.money_end_bank = record.money_start_bank
+    
+    return record
+
+def get_previous_working_date(date_str: str) -> str:
+    """Получить предыдущий рабочий день"""
+    date = datetime.strptime(date_str, "%Y-%m-%d")
+    previous_date = date - timedelta(days=1)
+    
+    while previous_date.weekday() in [5, 6]:
+        previous_date -= timedelta(days=1)
+    
+    return previous_date.strftime("%Y-%m-%d")
+
 # API Endpoints
 @app.get("/api/health")
 async def health_check():
@@ -166,12 +315,10 @@ async def get_reception_points():
 
 @app.post("/api/login")
 async def login(request: LoginRequest):
-    # Поиск пользователя
-    user = await db.users.find_one({"username": request.username}, {"_id": 0})  # Исключаем _id
+    user = await db.users.find_one({"username": request.username}, {"_id": 0})
     if not user or not verify_password(request.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Неверные учетные данные")
     
-    # Проверка доступа к пункту приема
     if user["role"] == "user" and user["reception_point"] != request.reception_point:
         raise HTTPException(status_code=403, detail="Нет доступа к данному пункту приема")
     
@@ -190,7 +337,6 @@ async def login(request: LoginRequest):
 
 @app.get("/api/daily-record/{reception_point}/{date}")
 async def get_daily_record(reception_point: str, date: str, current_user: dict = Depends(get_current_user)):
-    # Проверка доступа
     if current_user["role"] == "user" and current_user.get("reception_point") != reception_point:
         raise HTTPException(status_code=403, detail="Нет доступа к данному пункту")
     
@@ -200,13 +346,15 @@ async def get_daily_record(reception_point: str, date: str, current_user: dict =
         # Создание новой записи с переносом остатков
         previous_date = get_previous_working_date(date)
         previous_record = await db.daily_records.find_one(
-            {"reception_point": reception_point, "date": previous_date}
+            {"reception_point": reception_point, "date": previous_date},
+            {"_id": 0}
         )
         
         new_record = DailyRecord(
             reception_point=reception_point,
             date=date,
-            money_start=previous_record["money_end"] if previous_record else 0.0,
+            money_start_cash=previous_record["money_end_cash"] if previous_record else 0.0,
+            money_start_bank=previous_record["money_end_bank"] if previous_record else 0.0,
             metal_start=previous_record["metal_end"] if previous_record else []
         )
         
@@ -214,15 +362,12 @@ async def get_daily_record(reception_point: str, date: str, current_user: dict =
         await db.daily_records.insert_one(new_record_dict)
         return new_record_dict
     
-    # Удаляем _id перед возвратом для сериализации JSON
     record.pop('_id', None)
     return record
 
 @app.put("/api/daily-record/{reception_point}/{date}")
 async def update_daily_record(reception_point: str, date: str, record_data: dict, current_user: dict = Depends(get_current_user)):
-    # Проверка доступа
     if current_user["role"] == "user":
-        # Пользователи могут редактировать только текущий день
         today = datetime.now().strftime("%Y-%m-%d")
         if date != today:
             raise HTTPException(status_code=403, detail="Можно редактировать только текущий день")
@@ -230,11 +375,27 @@ async def update_daily_record(reception_point: str, date: str, record_data: dict
         if current_user.get("reception_point") != reception_point:
             raise HTTPException(status_code=403, detail="Нет доступа к данному пункту")
     
-    # Обновление записи
-    record_data["updated_at"] = datetime.now()
+    # Пересчет всех записей приема металла
+    if "reception_entries" in record_data:
+        for i, entry_data in enumerate(record_data["reception_entries"]):
+            entry = MetalEntry(**entry_data)
+            entry = calculate_metal_entry_totals(entry)
+            record_data["reception_entries"][i] = entry.dict()
     
-    # Пересчет остатков на конец дня
-    record_data = calculate_end_remainings(record_data)
+    # Пересчет всех записей вывоза
+    if "shipping_entries" in record_data:
+        for i, entry_data in enumerate(record_data["shipping_entries"]):
+            entry = ShippingEntry(**entry_data)
+            entry = calculate_shipping_entry_totals(entry)
+            record_data["shipping_entries"][i] = entry.dict()
+    
+    # Создаем объект DailyRecord и выполняем расчеты
+    daily_record = DailyRecord(**record_data)
+    daily_record = calculate_daily_totals(daily_record)
+    
+    # Обновляем данные
+    record_data = daily_record.dict()
+    record_data["updated_at"] = datetime.now()
     
     await db.daily_records.update_one(
         {"reception_point": reception_point, "date": date},
@@ -242,81 +403,19 @@ async def update_daily_record(reception_point: str, date: str, record_data: dict
         upsert=True
     )
     
-    # Если это админ и он редактирует прошлый день, нужно пересчитать последующие дни
-    if current_user["role"] == "admin" and date < datetime.now().strftime("%Y-%m-%d"):
-        await recalculate_subsequent_days(reception_point, date)
-    
-    return {"success": True}
+    return {"success": True, "record": record_data}
 
 @app.get("/api/daily-records/{reception_point}")
 async def get_daily_records_list(reception_point: str, current_user: dict = Depends(get_current_user)):
-    # Проверка доступа
     if current_user["role"] == "user" and current_user.get("reception_point") != reception_point:
         raise HTTPException(status_code=403, detail="Нет доступа к данному пункту")
     
     records = await db.daily_records.find(
         {"reception_point": reception_point},
-        {"date": 1, "created_at": 1, "is_locked": 1, "_id": 0}  # Исключаем _id из результата
+        {"date": 1, "created_at": 1, "is_locked": 1, "_id": 0}
     ).sort("date", -1).to_list(100)
     
     return {"records": records}
-
-def get_previous_working_date(date_str: str) -> str:
-    """Получить предыдущий рабочий день (пропускаем выходные)"""
-    date = datetime.strptime(date_str, "%Y-%m-%d")
-    previous_date = date - timedelta(days=1)
-    
-    # Пропускаем выходные (суббота=5, воскресенье=6)
-    while previous_date.weekday() in [5, 6]:
-        previous_date -= timedelta(days=1)
-    
-    return previous_date.strftime("%Y-%m-%d")
-
-def calculate_end_remainings(record_data: dict) -> dict:
-    """Расчет остатков на конец дня"""
-    # Простая логика расчета - в реальности здесь будут сложные формулы из Excel
-    
-    # Остаток денег = остаток на начало + поступления - расходы
-    money_received = sum(item.get("amount", 0) for item in record_data.get("metal_received", []))
-    money_expenses = sum(item.get("amount", 0) for item in record_data.get("expenses", []))
-    
-    record_data["money_end"] = record_data.get("money_start", 0) + money_received - money_expenses
-    
-    # Остатки металла = остаток на начало + поступления - вывоз
-    # Здесь нужна более сложная логика группировки по типам металла
-    record_data["metal_end"] = record_data.get("metal_start", [])
-    
-    return record_data
-
-async def recalculate_subsequent_days(reception_point: str, start_date: str):
-    """Пересчет последующих дней при изменении предыдущих данных"""
-    # Получаем все записи после измененной даты
-    subsequent_records = await db.daily_records.find(
-        {"reception_point": reception_point, "date": {"$gt": start_date}},
-        {"_id": 0}  # Исключаем _id
-    ).sort("date", 1).to_list(None)
-    
-    for record in subsequent_records:
-        # Получаем предыдущий день
-        previous_date = get_previous_working_date(record["date"])
-        previous_record = await db.daily_records.find_one(
-            {"reception_point": reception_point, "date": previous_date},
-            {"_id": 0}  # Исключаем _id
-        )
-        
-        if previous_record:
-            # Обновляем остатки на начало дня
-            record["money_start"] = previous_record["money_end"]
-            record["metal_start"] = previous_record["metal_end"]
-            
-            # Пересчитываем остатки на конец дня
-            record = calculate_end_remainings(record)
-            
-            # Сохраняем
-            await db.daily_records.update_one(
-                {"id": record["id"]},
-                {"$set": record}
-            )
 
 if __name__ == "__main__":
     import uvicorn

@@ -13,7 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
 import { Calendar } from './components/ui/calendar';
 import { Badge } from './components/ui/badge';
-import { AlertCircle, User, LogOut, Calendar as CalendarIcon, Plus, Save } from 'lucide-react';
+import { Textarea } from './components/ui/textarea';
+import { AlertCircle, User, LogOut, Calendar as CalendarIcon, Plus, Save, Trash2 } from 'lucide-react';
 
 const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8001';
 
@@ -26,7 +27,7 @@ axios.interceptors.request.use((config) => {
   return config;
 });
 
-// Login Component
+// Login Component (не изменился)
 function LoginPage({ onLogin }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -143,6 +144,447 @@ function LoginPage({ onLogin }) {
   );
 }
 
+// Reception Entries Component (Приём лома)
+function ReceptionEntriesTab({ dailyRecord, setDailyRecord, isReadOnly }) {
+  const addReceptionEntry = () => {
+    const newEntry = {
+      datetime: new Date().toLocaleString(),
+      metal_type: '',
+      auto_number: '',
+      weight_with_auto: 0,
+      weight_without_auto: 0,
+      dirt_weight: 0,
+      clean_weight: 0,
+      contamination: 0,
+      price_per_kg: 0,
+      total_sum: 0,
+      notes: ''
+    };
+    
+    setDailyRecord({
+      ...dailyRecord,
+      reception_entries: [...(dailyRecord.reception_entries || []), newEntry]
+    });
+  };
+
+  const updateReceptionEntry = (index, field, value) => {
+    const updatedEntries = [...(dailyRecord.reception_entries || [])];
+    updatedEntries[index] = {
+      ...updatedEntries[index],
+      [field]: field.includes('weight') || field.includes('price') || field.includes('sum') || field === 'contamination' ? parseFloat(value) || 0 : value
+    };
+    
+    setDailyRecord({
+      ...dailyRecord,
+      reception_entries: updatedEntries
+    });
+  };
+
+  const removeReceptionEntry = (index) => {
+    const updatedEntries = [...(dailyRecord.reception_entries || [])];
+    updatedEntries.splice(index, 1);
+    setDailyRecord({
+      ...dailyRecord,
+      reception_entries: updatedEntries
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <CardTitle>Приём металла за день</CardTitle>
+          {!isReadOnly && (
+            <Button onClick={addReceptionEntry} size="sm">
+              <Plus size={16} className="mr-2" />
+              Добавить запись
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Дата/Время</TableHead>
+                <TableHead>Тип металла</TableHead>
+                <TableHead>№ авто</TableHead>
+                <TableHead>Вес с авто</TableHead>
+                <TableHead>Вес без авто</TableHead>
+                <TableHead>Грязь</TableHead>
+                <TableHead>Чистый вес</TableHead>
+                <TableHead>Засор %</TableHead>
+                <TableHead>Цена/кг</TableHead>
+                <TableHead>Сумма</TableHead>
+                <TableHead>Примечания</TableHead>
+                {!isReadOnly && <TableHead>Действия</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(dailyRecord.reception_entries || []).map((entry, index) => (
+                <TableRow key={index}>
+                  <TableCell>
+                    <Input
+                      value={entry.datetime}
+                      onChange={(e) => updateReceptionEntry(index, 'datetime', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-32"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      value={entry.metal_type}
+                      onChange={(e) => updateReceptionEntry(index, 'metal_type', e.target.value)}
+                      placeholder="Fe, Cu, Al..."
+                      readOnly={isReadOnly}
+                      className="w-24"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      value={entry.auto_number}
+                      onChange={(e) => updateReceptionEntry(index, 'auto_number', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-20"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      value={entry.weight_with_auto}
+                      onChange={(e) => updateReceptionEntry(index, 'weight_with_auto', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-20"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      value={entry.weight_without_auto}
+                      onChange={(e) => updateReceptionEntry(index, 'weight_without_auto', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-20"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      value={entry.dirt_weight}
+                      onChange={(e) => updateReceptionEntry(index, 'dirt_weight', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-20"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      value={entry.clean_weight}
+                      readOnly
+                      className="w-20 bg-gray-50"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      value={entry.contamination}
+                      onChange={(e) => updateReceptionEntry(index, 'contamination', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-16"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      value={entry.price_per_kg}
+                      onChange={(e) => updateReceptionEntry(index, 'price_per_kg', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-20"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      value={entry.total_sum}
+                      readOnly
+                      className="w-24 bg-gray-50"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      value={entry.notes}
+                      onChange={(e) => updateReceptionEntry(index, 'notes', e.target.value)}
+                      readOnly={isReadOnly}
+                      className="w-32"
+                    />
+                  </TableCell>
+                  {!isReadOnly && (
+                    <TableCell>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={() => removeReceptionEntry(index)}
+                      >
+                        <Trash2 size={16} />
+                      </Button>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Shipping Entries Component (Вывоз)
+function ShippingEntriesTab({ dailyRecord, setDailyRecord, isReadOnly }) {
+  const addShippingEntry = () => {
+    const newEntry = {
+      datetime: new Date().toLocaleString(),
+      metal_type: '',
+      weight_kg: 0,
+      price_per_kg: 0,
+      total_sum: 0,
+      notes: ''
+    };
+    
+    setDailyRecord({
+      ...dailyRecord,
+      shipping_entries: [...(dailyRecord.shipping_entries || []), newEntry]
+    });
+  };
+
+  const updateShippingEntry = (index, field, value) => {
+    const updatedEntries = [...(dailyRecord.shipping_entries || [])];
+    updatedEntries[index] = {
+      ...updatedEntries[index],
+      [field]: field.includes('weight') || field.includes('price') || field.includes('sum') ? parseFloat(value) || 0 : value
+    };
+    
+    setDailyRecord({
+      ...dailyRecord,
+      shipping_entries: updatedEntries
+    });
+  };
+
+  const removeShippingEntry = (index) => {
+    const updatedEntries = [...(dailyRecord.shipping_entries || [])];
+    updatedEntries.splice(index, 1);
+    setDailyRecord({
+      ...dailyRecord,
+      shipping_entries: updatedEntries
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <CardTitle>Вывоз металла</CardTitle>
+          {!isReadOnly && (
+            <Button onClick={addShippingEntry} size="sm">
+              <Plus size={16} className="mr-2" />
+              Добавить запись
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Дата/Время</TableHead>
+              <TableHead>Тип металла</TableHead>
+              <TableHead>Вес (кг)</TableHead>
+              <TableHead>Цена за кг</TableHead>
+              <TableHead>Сумма</TableHead>
+              <TableHead>Примечания</TableHead>
+              {!isReadOnly && <TableHead>Действия</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {(dailyRecord.shipping_entries || []).map((entry, index) => (
+              <TableRow key={index}>
+                <TableCell>
+                  <Input
+                    value={entry.datetime}
+                    onChange={(e) => updateShippingEntry(index, 'datetime', e.target.value)}
+                    readOnly={isReadOnly}
+                    className="w-32"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    value={entry.metal_type}
+                    onChange={(e) => updateShippingEntry(index, 'metal_type', e.target.value)}
+                    readOnly={isReadOnly}
+                    className="w-24"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    value={entry.weight_kg}
+                    onChange={(e) => updateShippingEntry(index, 'weight_kg', e.target.value)}
+                    readOnly={isReadOnly}
+                    className="w-20"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    value={entry.price_per_kg}
+                    onChange={(e) => updateShippingEntry(index, 'price_per_kg', e.target.value)}
+                    readOnly={isReadOnly}
+                    className="w-20"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    value={entry.total_sum}
+                    readOnly
+                    className="w-24 bg-gray-50"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    value={entry.notes}
+                    onChange={(e) => updateShippingEntry(index, 'notes', e.target.value)}
+                    readOnly={isReadOnly}
+                    className="w-32"
+                  />
+                </TableCell>
+                {!isReadOnly && (
+                  <TableCell>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => removeShippingEntry(index)}
+                    >
+                      <Trash2 size={16} />
+                    </Button>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Expenses Component (Расходы)
+function ExpensesTab({ dailyRecord, setDailyRecord, isReadOnly }) {
+  const addExpenseEntry = () => {
+    const newEntry = {
+      description: '',
+      amount: 0,
+      notes: ''
+    };
+    
+    setDailyRecord({
+      ...dailyRecord,
+      expense_entries: [...(dailyRecord.expense_entries || []), newEntry]
+    });
+  };
+
+  const updateExpenseEntry = (index, field, value) => {
+    const updatedEntries = [...(dailyRecord.expense_entries || [])];
+    updatedEntries[index] = {
+      ...updatedEntries[index],
+      [field]: field === 'amount' ? parseFloat(value) || 0 : value
+    };
+    
+    setDailyRecord({
+      ...dailyRecord,
+      expense_entries: updatedEntries
+    });
+  };
+
+  const removeExpenseEntry = (index) => {
+    const updatedEntries = [...(dailyRecord.expense_entries || [])];
+    updatedEntries.splice(index, 1);
+    setDailyRecord({
+      ...dailyRecord,
+      expense_entries: updatedEntries
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <CardTitle>Расходы денежных средств</CardTitle>
+          {!isReadOnly && (
+            <Button onClick={addExpenseEntry} size="sm">
+              <Plus size={16} className="mr-2" />
+              Добавить расход
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Описание</TableHead>
+              <TableHead>Сумма</TableHead>
+              <TableHead>Примечания</TableHead>
+              {!isReadOnly && <TableHead>Действия</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {(dailyRecord.expense_entries || []).map((entry, index) => (
+              <TableRow key={index}>
+                <TableCell>
+                  <Input
+                    value={entry.description}
+                    onChange={(e) => updateExpenseEntry(index, 'description', e.target.value)}
+                    placeholder="Описание расхода"
+                    readOnly={isReadOnly}
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    value={entry.amount}
+                    onChange={(e) => updateExpenseEntry(index, 'amount', e.target.value)}
+                    readOnly={isReadOnly}
+                    className="w-24"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    value={entry.notes}
+                    onChange={(e) => updateExpenseEntry(index, 'notes', e.target.value)}
+                    readOnly={isReadOnly}
+                  />
+                </TableCell>
+                {!isReadOnly && (
+                  <TableCell>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => removeExpenseEntry(index)}
+                    >
+                      <Trash2 size={16} />
+                    </Button>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
 // Main Application Component
 function MainApp({ user, onLogout }) {
   const [currentDate, setCurrentDate] = useState(new Date().toISOString().split('T')[0]);
@@ -150,6 +592,9 @@ function MainApp({ user, onLogout }) {
   const [loading, setLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showCalendar, setShowCalendar] = useState(false);
+
+  const isReadOnly = user.role === 'accountant';
+  const isAdmin = user.role === 'admin';
 
   useEffect(() => {
     fetchDailyRecord(currentDate);
@@ -173,11 +618,16 @@ function MainApp({ user, onLogout }) {
     if (!dailyRecord) return;
 
     try {
-      await axios.put(
+      const response = await axios.put(
         `${API_BASE_URL}/api/daily-record/${user.reception_point}/${currentDate}`,
         dailyRecord
       );
-      alert('Данные сохранены успешно');
+      
+      if (response.data.record) {
+        setDailyRecord(response.data.record);
+      }
+      
+      alert('Данные сохранены успешно. Все расчеты обновлены.');
     } catch (error) {
       alert('Ошибка сохранения: ' + (error.response?.data?.detail || 'Неизвестная ошибка'));
     }
@@ -186,15 +636,15 @@ function MainApp({ user, onLogout }) {
   const updateMetalStart = (index, field, value) => {
     const updatedRecord = { ...dailyRecord };
     if (!updatedRecord.metal_start[index]) {
-      updatedRecord.metal_start[index] = { name: '', weight_kg: 0, cost_rub: 0 };
+      updatedRecord.metal_start[index] = { metal_type: '', weight_kg: 0, cost_rub: 0, avg_price: 0 };
     }
-    updatedRecord.metal_start[index][field] = field === 'name' ? value : parseFloat(value) || 0;
+    updatedRecord.metal_start[index][field] = field === 'metal_type' ? value : parseFloat(value) || 0;
     setDailyRecord(updatedRecord);
   };
 
   const addMetalRow = () => {
     const updatedRecord = { ...dailyRecord };
-    updatedRecord.metal_start.push({ name: '', weight_kg: 0, cost_rub: 0 });
+    updatedRecord.metal_start.push({ metal_type: '', weight_kg: 0, cost_rub: 0, avg_price: 0 });
     setDailyRecord(updatedRecord);
   };
 
@@ -235,10 +685,12 @@ function MainApp({ user, onLogout }) {
                 {currentDate}
               </Button>
               
-              <Button variant="outline" size="sm" onClick={saveDailyRecord}>
-                <Save size={16} className="mr-2" />
-                Сохранить
-              </Button>
+              {!isReadOnly && (
+                <Button variant="outline" size="sm" onClick={saveDailyRecord}>
+                  <Save size={16} className="mr-2" />
+                  Сохранить
+                </Button>
+              )}
               
               <Button variant="outline" size="sm" onClick={onLogout}>
                 <LogOut size={16} className="mr-2" />
@@ -272,27 +724,58 @@ function MainApp({ user, onLogout }) {
                 <CardTitle>Денежные средства</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>Остаток на начало дня (руб.)</Label>
-                    <Input
-                      type="number"
-                      value={dailyRecord.money_start}
-                      onChange={(e) => setDailyRecord({
-                        ...dailyRecord,
-                        money_start: parseFloat(e.target.value) || 0
-                      })}
-                      readOnly={user.role === 'accountant'}
-                    />
+                <div className="grid grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <h3 className="font-medium text-gray-900">На начало дня</h3>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label>Остаток наличных (руб.)</Label>
+                        <Input
+                          type="number"
+                          value={dailyRecord.money_start_cash || 0}
+                          onChange={(e) => setDailyRecord({
+                            ...dailyRecord,
+                            money_start_cash: parseFloat(e.target.value) || 0
+                          })}
+                          readOnly={isReadOnly}
+                        />
+                      </div>
+                      <div>
+                        <Label>Остаток безнал (руб.)</Label>
+                        <Input
+                          type="number"
+                          value={dailyRecord.money_start_bank || 0}
+                          onChange={(e) => setDailyRecord({
+                            ...dailyRecord,
+                            money_start_bank: parseFloat(e.target.value) || 0
+                          })}
+                          readOnly={isReadOnly}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <Label>Остаток на конец дня (руб.)</Label>
-                    <Input
-                      type="number"
-                      value={dailyRecord.money_end}
-                      readOnly
-                      className="bg-gray-50"
-                    />
+                  <div className="space-y-4">
+                    <h3 className="font-medium text-gray-900">На конец дня (рассчитано)</h3>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label>Остаток наличных (руб.)</Label>
+                        <Input
+                          type="number"
+                          value={dailyRecord.money_end_cash || 0}
+                          readOnly
+                          className="bg-gray-50"
+                        />
+                      </div>
+                      <div>
+                        <Label>Остаток безнал (руб.)</Label>
+                        <Input
+                          type="number"
+                          value={dailyRecord.money_end_bank || 0}
+                          readOnly
+                          className="bg-gray-50"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -302,59 +785,100 @@ function MainApp({ user, onLogout }) {
             <Card>
               <CardHeader>
                 <div className="flex justify-between items-center">
-                  <CardTitle>Остатки металла на начало дня</CardTitle>
-                  {user.role !== 'accountant' && (
-                    <Button onClick={addMetalRow} size="sm">
-                      <Plus size={16} className="mr-2" />
-                      Добавить
-                    </Button>
-                  )}
+                  <CardTitle>Остатки металла</CardTitle>
+                  <div className="flex space-x-2">
+                    {!isReadOnly && (
+                      <Button onClick={addMetalRow} size="sm">
+                        <Plus size={16} className="mr-2" />
+                        Добавить металл
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Наименование</TableHead>
-                      <TableHead>Вес (кг)</TableHead>
-                      <TableHead>Стоимость (руб.)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {dailyRecord.metal_start.map((metal, index) => (
-                      <TableRow key={index}>
-                        <TableCell>
-                          <Input
-                            value={metal.name}
-                            onChange={(e) => updateMetalStart(index, 'name', e.target.value)}
-                            placeholder="Название металла"
-                            readOnly={user.role === 'accountant'}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            value={metal.weight_kg}
-                            readOnly
-                            className="bg-gray-50"
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            value={metal.cost_rub}
-                            readOnly
-                            className="bg-gray-50"
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <div className="grid grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="font-medium text-gray-900 mb-4">На начало дня</h3>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Наименование</TableHead>
+                          <TableHead>Вес (кг)</TableHead>
+                          <TableHead>Стоимость (руб.)</TableHead>
+                          <TableHead>Ср. цена</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {(dailyRecord.metal_start || []).map((metal, index) => (
+                          <TableRow key={index}>
+                            <TableCell>
+                              <Input
+                                value={metal.metal_type || ''}
+                                onChange={(e) => updateMetalStart(index, 'metal_type', e.target.value)}
+                                placeholder="Fe, Cu, Al..."
+                                readOnly={isReadOnly}
+                                className="w-20"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                value={metal.weight_kg || 0}
+                                readOnly
+                                className="w-20 bg-gray-50"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                value={metal.cost_rub || 0}
+                                readOnly
+                                className="w-24 bg-gray-50"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                value={metal.avg_price || 0}
+                                readOnly
+                                className="w-20 bg-gray-50"
+                              />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  
+                  <div>
+                    <h3 className="font-medium text-gray-900 mb-4">На конец дня (рассчитано)</h3>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Наименование</TableHead>
+                          <TableHead>Вес (кг)</TableHead>
+                          <TableHead>Стоимость (руб.)</TableHead>
+                          <TableHead>Ср. цена</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {(dailyRecord.metal_end || []).map((metal, index) => (
+                          <TableRow key={index}>
+                            <TableCell>{metal.metal_type}</TableCell>
+                            <TableCell>{metal.weight_kg?.toFixed(2)}</TableCell>
+                            <TableCell>{metal.cost_rub?.toFixed(2)}</TableCell>
+                            <TableCell>{metal.avg_price?.toFixed(2)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
-            {/* Tabs for different sections */}
+            {/* Tabs for different operations */}
             <Tabs defaultValue="reception" className="w-full">
               <TabsList className="grid w-full grid-cols-3">
                 <TabsTrigger value="reception">Приём лома</TabsTrigger>
@@ -363,43 +887,27 @@ function MainApp({ user, onLogout }) {
               </TabsList>
               
               <TabsContent value="reception" className="space-y-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Приём металла за день</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-gray-600">
-                      Данная секция будет содержать таблицу приема металла с полями:
-                      дата/время, тип металла, вес, цена, сумма, примечания
-                    </p>
-                  </CardContent>
-                </Card>
+                <ReceptionEntriesTab 
+                  dailyRecord={dailyRecord}
+                  setDailyRecord={setDailyRecord}
+                  isReadOnly={isReadOnly}
+                />
               </TabsContent>
               
               <TabsContent value="shipping" className="space-y-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Вывоз, разбор, продажа</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-gray-600">
-                      Данная секция будет содержать таблицу вывоза металла
-                    </p>
-                  </CardContent>
-                </Card>
+                <ShippingEntriesTab 
+                  dailyRecord={dailyRecord}
+                  setDailyRecord={setDailyRecord}
+                  isReadOnly={isReadOnly}
+                />
               </TabsContent>
               
               <TabsContent value="expenses" className="space-y-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Расходы денежных средств</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-gray-600">
-                      Данная секция будет содержать таблицу расходов
-                    </p>
-                  </CardContent>
-                </Card>
+                <ExpensesTab 
+                  dailyRecord={dailyRecord}
+                  setDailyRecord={setDailyRecord}
+                  isReadOnly={isReadOnly}
+                />
               </TabsContent>
             </Tabs>
           </div>
@@ -415,7 +923,6 @@ function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Check if user is already logged in
     const token = localStorage.getItem('access_token');
     const userData = localStorage.getItem('user');
     
