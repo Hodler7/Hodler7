@@ -210,9 +210,12 @@ async def get_daily_record(reception_point: str, date: str, current_user: dict =
             metal_start=previous_record["metal_end"] if previous_record else []
         )
         
-        await db.daily_records.insert_one(new_record.dict())
-        return new_record.dict()
+        new_record_dict = new_record.dict()
+        await db.daily_records.insert_one(new_record_dict)
+        return new_record_dict
     
+    # Удаляем _id перед возвратом для сериализации JSON
+    record.pop('_id', None)
     return record
 
 @app.put("/api/daily-record/{reception_point}/{date}")
