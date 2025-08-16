@@ -167,7 +167,7 @@ async def get_reception_points():
 @app.post("/api/login")
 async def login(request: LoginRequest):
     # Поиск пользователя
-    user = await db.users.find_one({"username": request.username})
+    user = await db.users.find_one({"username": request.username}, {"_id": 0})  # Исключаем _id
     if not user or not verify_password(request.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Неверные учетные данные")
     
