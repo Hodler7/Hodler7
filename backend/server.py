@@ -256,7 +256,7 @@ async def get_daily_records_list(reception_point: str, current_user: dict = Depe
     
     records = await db.daily_records.find(
         {"reception_point": reception_point},
-        {"date": 1, "created_at": 1, "is_locked": 1}
+        {"date": 1, "created_at": 1, "is_locked": 1, "_id": 0}  # Исключаем _id из результата
     ).sort("date", -1).to_list(100)
     
     return {"records": records}
