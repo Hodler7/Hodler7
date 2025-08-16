@@ -292,14 +292,16 @@ async def recalculate_subsequent_days(reception_point: str, start_date: str):
     """Пересчет последующих дней при изменении предыдущих данных"""
     # Получаем все записи после измененной даты
     subsequent_records = await db.daily_records.find(
-        {"reception_point": reception_point, "date": {"$gt": start_date}}
+        {"reception_point": reception_point, "date": {"$gt": start_date}},
+        {"_id": 0}  # Исключаем _id
     ).sort("date", 1).to_list(None)
     
     for record in subsequent_records:
         # Получаем предыдущий день
         previous_date = get_previous_working_date(record["date"])
         previous_record = await db.daily_records.find_one(
-            {"reception_point": reception_point, "date": previous_date}
+            {"reception_point": reception_point, "date": previous_date},
+            {"_id": 0}  # Исключаем _id
         )
         
         if previous_record:
